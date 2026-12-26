@@ -140,19 +140,19 @@ function finish(i=result(),guest=false){
  async function copy(value){box.hidden=true;try{await navigator.clipboard.writeText(value);note.textContent='Скопировано ✓'}catch{box.value=value;box.hidden=false;box.focus();box.select();note.textContent='Выдели и скопируй текст ниже'}}
  $('#copyGift').onclick=()=>copy(d.publicURL||new URL('./',location.href).href)
  const send=$('#sendGift'),story=$('#story'),img=$('#offer img'),caption=$('#captionGift'),filename='DIVANGELION-'+slugs[i]+'.png'
- let attachment=null,cardBlob=null,cardURL=null,videoURL=null,videoTask=null,closed=false
- const videoName='DIVANGELION-'+slugs[i]+'.mp4'
+ let attachment=null,cardBlob=null,cardURL=null,closed=false
+ const posterPath='share/'+['mafia','kidnapped','johnny','emo'][i]+'.jpg'
+ const posterName='DIVANGELION-'+slugs[i]+'.jpg'
  caption.onclick=()=>copy(full)
  function manual(){
-  const a=document.createElement('a');a.href=videoURL||r.url;a.download=videoName;document.body.append(a);a.click();a.remove();caption.hidden=false;note.textContent='Видео можно отправить вручную. Подпись доступна отдельно.'
- }
- async function prepareVideo(){
-  if(attachment)return attachment
-  if(!videoTask)videoTask=(async()=>{const response=await fetch(r.url);if(!response.ok)throw Error('video unavailable');const blob=await response.blob();if(closed)throw Error('closed');videoURL=URL.createObjectURL(blob);attachment=new File([blob],videoName,{type:'video/mp4'});return attachment})().catch(e=>{videoTask=null;throw e})
-  return videoTask
+  const a=document.createElement('a');a.href=posterPath;a.download=posterName;document.body.append(a);a.click();a.remove();caption.hidden=false;note.textContent='Картинку можно отправить вручную. Подпись доступна отдельно.'
  }
  story.disabled=true
- send.disabled=!r.url
+ send.disabled=true
+ send.textContent='Загружаем картинку…'
+ async function preparePoster(){
+  try{const response=await fetch(posterPath);if(!response.ok)throw Error('poster unavailable');const blob=await response.blob();if(blob.type!=='image/jpeg')throw Error('invalid poster');if(!closed&&typeof File==='function')attachment=new File([blob],posterName,{type:'image/jpeg'})}catch{}finally{if(!closed){send.disabled=false;send.textContent='Поделиться результатом ↗'}}
+ }
  async function prepare(){
   try{
    if(document.fonts)await Promise.race([Promise.all([document.fonts.load('94px O'),document.fonts.load('70px C')]).catch(()=>{}),new Promise(ok=>setTimeout(ok,1300))])
@@ -164,8 +164,7 @@ function finish(i=result(),guest=false){
   }
  }
  send.onclick=async()=>{
-  if(!navigator.share||!navigator.canShare||typeof File!=='function'){manual();return}
-  if(!attachment){send.disabled=true;send.textContent='Загружаем видео…';try{await prepareVideo();if(!closed){send.textContent='Отправить видео ↗';note.textContent='Видео готово. Нажми ещё раз, чтобы отправить.'}}catch{if(!closed)manual()}finally{send.disabled=false}return}
+  if(!attachment||!navigator.share||!navigator.canShare){manual();return}
   const withText={files:[attachment],text:full},fileOnly={files:[attachment]}
   try{
    const payload=navigator.canShare(withText)?withText:navigator.canShare(fileOnly)?fileOnly:null
@@ -177,8 +176,8 @@ function finish(i=result(),guest=false){
  }
  story.onclick=()=>{let a=document.createElement('a');a.href=img.src;img.hidden=false;a.download=filename;document.body.append(a);a.click();a.remove();note.textContent='Если скачивание не началось, зажми картинку и сохрани её.'}
  prepare()
- if(r.url&&navigator.share&&navigator.canShare&&typeof File==='function'){const v=$('#giftVideo');v.addEventListener('ended',()=>{if(!closed)prepareVideo().catch(()=>{})},{once:true})}
- const restart=main.querySelector('.go');restart.addEventListener('click',()=>{closed=true;if(cardURL)URL.revokeObjectURL(cardURL);if(videoURL)URL.revokeObjectURL(videoURL)},{once:true})
+ preparePoster()
+ const restart=main.querySelector('.go');restart.addEventListener('click',()=>{closed=true;if(cardURL)URL.revokeObjectURL(cardURL)},{once:true})
 }
 
 const sharedIndex=slugs.indexOf(location.hash.slice(6))
