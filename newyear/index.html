@@ -136,44 +136,49 @@ function finish(i=result(),guest=false){
  columns('gift',3)
  if(r.url){const v=$('#giftVideo'),status=$('#videoStatus');v.addEventListener('error',()=>{status.hidden=false;status.textContent='Видео не загрузилось. Обнови страницу и попробуй снова.'});v.play().catch(()=>{if(!v.error){status.hidden=false;status.textContent='Нажми ▶ на видео, если браузер заблокировал автозапуск.'}});v.addEventListener('playing',()=>{status.hidden=true})}
  let url=publicLink(i),text='Мой результат в новогоднем тесте DIVANGELION ✦ '+r.title+'\n\n'+r.text,full=text+(url?'\n\n'+url:''),box=$('#offer textarea'),note=$('#note')
- $('#copyGift').textContent=url?'Скопировать ссылку':'Скопировать текст'
+ $('#copyGift').textContent='Скопировать ссылку на тест'
  async function copy(value){box.hidden=true;try{await navigator.clipboard.writeText(value);note.textContent='Скопировано ✓'}catch{box.value=value;box.hidden=false;box.focus();box.select();note.textContent='Выдели и скопируй текст ниже'}}
- $('#copyGift').onclick=()=>copy(url||text)
+ $('#copyGift').onclick=()=>copy(d.publicURL||new URL('./',location.href).href)
  const send=$('#sendGift'),story=$('#story'),img=$('#offer img'),caption=$('#captionGift'),filename='DIVANGELION-'+slugs[i]+'.png'
- let attachment=null,cardBlob=null,cardURL=null
+ let attachment=null,cardBlob=null,cardURL=null,videoURL=null,videoTask=null,closed=false
+ const videoName='DIVANGELION-'+slugs[i]+'.mp4'
  caption.onclick=()=>copy(full)
  function manual(){
-  if(img.src){img.hidden=false;caption.hidden=false;note.textContent='Скачай карточку и скопируй подпись для публикации.'}
-  else {caption.hidden=false;note.textContent='Карточка не загрузилась. Можно скопировать поздравление.'}
+  const a=document.createElement('a');a.href=videoURL||r.url;a.download=videoName;document.body.append(a);a.click();a.remove();caption.hidden=false;note.textContent='Видео можно отправить вручную. Подпись доступна отдельно.'
  }
- send.disabled=story.disabled=true
- send.textContent='Готовим карточку…'
+ async function prepareVideo(){
+  if(attachment)return attachment
+  if(!videoTask)videoTask=(async()=>{const response=await fetch(r.url);if(!response.ok)throw Error('video unavailable');const blob=await response.blob();if(closed)throw Error('closed');videoURL=URL.createObjectURL(blob);attachment=new File([blob],videoName,{type:'video/mp4'});return attachment})().catch(e=>{videoTask=null;throw e})
+  return videoTask
+ }
+ story.disabled=true
+ send.disabled=!r.url
  async function prepare(){
   try{
    if(document.fonts)await Promise.race([Promise.all([document.fonts.load('94px O'),document.fonts.load('70px C')]).catch(()=>{}),new Promise(ok=>setTimeout(ok,1300))])
    try{const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),4000);try{const response=await fetch('card-'+slugs[i]+'.png',{signal:controller.signal});if(!response.ok)throw Error('no static card');cardBlob=await response.blob();if(cardBlob.type!=='image/png')throw Error('invalid card')}finally{clearTimeout(deadline)}}catch{const canvas=card(i,r)
    cardBlob=await new Promise((resolve,reject)=>{let timeout=setTimeout(()=>reject(new Error('card timeout')),5000);canvas.toBlob(b=>{clearTimeout(timeout);b?resolve(b):reject(new Error('card failed'))},'image/png')})}
    cardURL=URL.createObjectURL(cardBlob);img.src=cardURL
-   if(typeof File==='function'&&navigator.share)attachment=new File([cardBlob],filename,{type:'image/png'})
   }catch{}finally{
-   send.disabled=false;story.disabled=!img.src
-   send.textContent='Поделиться результатом ↗'
+   story.disabled=!img.src
   }
  }
  send.onclick=async()=>{
-  if(!attachment||!navigator.share){manual();return}
-  const payload={files:[attachment],text:full}
+  if(!navigator.share||!navigator.canShare||typeof File!=='function'){manual();return}
+  if(!attachment){send.disabled=true;send.textContent='Загружаем видео…';try{await prepareVideo();if(!closed){send.textContent='Отправить видео ↗';note.textContent='Видео готово. Нажми ещё раз, чтобы отправить.'}}catch{if(!closed)manual()}finally{send.disabled=false}return}
+  const withText={files:[attachment],text:full},fileOnly={files:[attachment]}
   try{
-   if(navigator.canShare&&!navigator.canShare(payload)){manual();return}
+   const payload=navigator.canShare(withText)?withText:navigator.canShare(fileOnly)?fileOnly:null
+   if(!payload){manual();return}
    send.disabled=true
    await navigator.share(payload)
-   caption.hidden=false
-   note.textContent='Если приложение убрало подпись, её можно скопировать отдельно.'
+   caption.hidden=false;note.textContent='Если приложение убрало подпись, её можно скопировать отдельно.'
   }catch(e){if(e.name!=='AbortError')manual()}finally{send.disabled=false}
  }
  story.onclick=()=>{let a=document.createElement('a');a.href=img.src;img.hidden=false;a.download=filename;document.body.append(a);a.click();a.remove();note.textContent='Если скачивание не началось, зажми картинку и сохрани её.'}
  prepare()
- const restart=main.querySelector('.go');restart.addEventListener('click',()=>{if(cardURL)URL.revokeObjectURL(cardURL)},{once:true})
+ if(r.url&&navigator.share&&navigator.canShare&&typeof File==='function'){const v=$('#giftVideo');v.addEventListener('ended',()=>{if(!closed)prepareVideo().catch(()=>{})},{once:true})}
+ const restart=main.querySelector('.go');restart.addEventListener('click',()=>{closed=true;if(cardURL)URL.revokeObjectURL(cardURL);if(videoURL)URL.revokeObjectURL(videoURL)},{once:true})
 }
 
 const sharedIndex=slugs.indexOf(location.hash.slice(6))
